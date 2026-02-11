@@ -22,21 +22,19 @@ const showConfetti = ref(false);
 const activeExerciseIndex = ref(0);
 const activeCell = ref(null); 
 const currentInputTask = ref({ expected: null, nextFn: null, id: null, exIdx: null });
-const selectedTableMode = ref('current');
+// Inicializamos en 'default' para que no muestre nada al principio
+const selectedTableMode = ref('default');
 
-watch(showSolution, (newVal) => { if (newVal) selectedTableMode.value = 'current'; });
+watch(showSolution, (newVal) => { 
+    // Al abrir, reseteamos a default para obligar a elegir tabla
+    if (newVal) selectedTableMode.value = 'default'; 
+});
 
 // --- LÓGICA DE SOLUCIONES ---
 const displayedSolutions = computed(() => {
-    if (selectedTableMode.value === 'current') {
-        return exercises.value.map(ex => {
-            let res = 0;
-            if (props.operation === 'add') res = ex.top + ex.bot;
-            else if (props.operation === 'sub') res = ex.top - ex.bot;
-            else if (props.operation === 'div') res = ex.top / ex.bot;
-            else res = ex.top * ex.bot;
-            return { id: ex.id, n1: ex.top, op: operatorSymbol.value, n2: ex.bot, result: res, isCurrent: true };
-        });
+    // Si está en default, devolvemos lista vacía
+    if (selectedTableMode.value === 'default') {
+        return [];
     } else {
         const tableNum = parseInt(selectedTableMode.value);
         const list = [];
@@ -271,10 +269,10 @@ const currentExercise = computed(() => {
 const shouldShowCheck = (colIdx) => {
     if (props.operation !== 'mult') return false;
     const ex = currentExercise.value;
-    // Si el ejercicio terminó, mostramos todos los checks
-    if (ex && ex.completed) return true;
     
-    // Si no, mostramos los que ya pasamos y el actual
+    // REGLA 3: Si terminó, OCULTAR todos los checks pequeños
+    if (ex && ex.completed) return false; 
+    
     if (activeCell.value) {
         return colIdx <= activeCell.value.colIdx;
     }
@@ -285,12 +283,31 @@ const shouldShowCheck = (colIdx) => {
 const isCheckActive = (colIdx) => {
     if (props.operation !== 'mult') return false;
     const ex = currentExercise.value;
-    if (ex && ex.completed) return false; // Si terminó, estático
+    if (ex && ex.completed) return false;
     
     if (activeCell.value) {
-        return colIdx === activeCell.value.colIdx; // Solo late el actual
+        return colIdx === activeCell.value.colIdx; 
     }
     return false;
+};
+
+// --- HELPER VISUAL: CHECK DEL MULTIPLICADOR (ABAJO) ---
+const shouldShowBotCheck = (colIdx) => {
+    if (props.operation !== 'mult') return false;
+    const ex = currentExercise.value;
+    
+    // REGLA 3: Si terminó, OCULTAR todos los checks pequeños
+    if (ex && ex.completed) return false;
+    
+    if (activeCell.value) return true; 
+    return false;
+};
+
+const isBotCheckActive = () => {
+    // En Nivel 1 el multiplicador (abajo) es único, así que siempre late mientras dura el ejercicio
+    const ex = currentExercise.value;
+    if (ex && ex.completed) return false;
+    return true; 
 };
 
 // --- CEREBRO DEL BÚHO INTELIGENTE (3 OPERACIONES) ---
@@ -487,7 +504,7 @@ onMounted(autoFocus);
                 <div class="p-2 bg-white border-b border-slate-100 shrink-0">
                     <div class="relative">
                         <select v-model="selectedTableMode" class="w-full p-2.5 pl-4 pr-10 bg-slate-50 border-2 border-indigo-100 text-slate-700 font-bold rounded-xl appearance-none focus:outline-none focus:border-indigo-400 transition-colors cursor-pointer">
-                            <option value="current">📝 Ver mis ejercicios actuales</option>
+                            <option value="default" disabled selected>Selecciona una tabla:</option>
                             <option disabled>──────────</option>
                             <option v-for="n in 10" :key="n" :value="n">{{ operation === 'add' ? `➕ Tabla del ${n}` : (operation === 'sub' ? `➖ Tabla del ${n}` : `✖️ Tabla del ${n}`) }}</option>
                         </select>
@@ -495,11 +512,14 @@ onMounted(autoFocus);
                     </div>
                 </div>
                 <div class="overflow-y-auto p-3 bg-white scrollbar-thin">
-                   <div class="grid grid-cols-1 gap-2">
+                   <div v-if="displayedSolutions.length > 0" class="grid grid-cols-1 gap-2">
                        <div v-for="item in displayedSolutions" :key="item.id" class="flex justify-between items-center p-2 rounded-xl border shadow-sm transition-all" :class="item.isCurrent ? 'bg-slate-50 border-slate-100' : 'bg-indigo-50/50 border-indigo-100'">
                            <span class="text-lg font-bold text-slate-600 font-mono">{{ item.n1 }} <span class="text-indigo-400 mx-1">{{ item.op }}</span> {{ item.n2 }}</span>
                            <span class="text-xl font-black text-indigo-600">= {{ item.result }}</span>
                        </div>
+                   </div>
+                   <div v-else class="text-center text-slate-400 py-8 font-bold">
+                       👆 Elige una tabla arriba
                    </div>
                 </div>
                 <div class="p-3 bg-slate-50 border-t border-slate-100 text-center shrink-0">
@@ -527,15 +547,7 @@ onMounted(autoFocus);
                    <button @click="showSolution = !showSolution" :class="`p-2 md:p-2.5 rounded-lg shadow-sm transition active:scale-95 ${showSolution ? 'bg-indigo-100 text-indigo-600 ring-2 ring-indigo-300' : 'bg-white text-slate-500 hover:text-indigo-600'}`"><component :is="showSolution ? EyeOff : Eye" class="w-4 h-4 md:w-5 md:h-5" /></button>
                 </div>
             </div>
-            
-            <div class="w-full mb-1 z-30">
-                <div class="bg-white/90 backdrop-blur-sm border-l-4 border-blue-500 rounded-r-xl p-3 shadow-md flex gap-3 items-center animate-fade-in">
-                    <div class="text-2xl select-none">🦉</div>
-                    <p class="text-slate-700 font-bold text-sm md:text-base leading-tight">
-                        {{ owlAdvice }}
-                    </p>
-                </div>
-            </div>
+            <SmartGuide :currentAdvice="owlAdvice" />
         </div>
 
         <div class="flex-1 flex flex-col items-center justify-center p-0 relative bg-slate-50 overflow-hidden">
@@ -567,7 +579,7 @@ onMounted(autoFocus);
                                 <template v-else>
                                     <div class="h-14 md:h-20 flex flex-col justify-end items-center w-full mb-1">
                                         <div v-if="props.operation === 'sub' && col.isLenderVisible" 
-                                             class="text-red-500 font-black text-xs md:text-base -mb-1 z-10 animate-fade-in-down">
+                                             class="text-red-500 font-black text-xs md:text-base mb-1 z-10 animate-fade-in-down">
                                             -1
                                         </div>
 
@@ -583,13 +595,27 @@ onMounted(autoFocus);
 
                                     <div class="w-14 md:w-[4.5rem] h-16 md:h-20 flex items-center justify-center text-5xl md:text-6xl font-mono font-bold text-slate-700 relative">
                                         <div v-if="shouldShowCheck(col.colIdx)" 
-                                             :class="['absolute -top-3 left-1/2 -translate-x-1/2 text-green-500 z-50', isCheckActive(col.colIdx) ? 'animate-heartbeat' : '']">
-                                            <Check :size="24" stroke-width="4" />
+                                             :class="[
+                                                'absolute -top-3 left-1/2 -translate-x-1/2 z-[60] transition-all duration-300',
+                                                isCheckActive(col.colIdx) 
+                                                    ? 'bg-white rounded-full w-6 h-6 md:w-8 md:h-8 shadow-sm border border-green-200 animate-heartbeat flex items-center justify-center' 
+                                                    : 'w-4 h-4 md:w-6 md:h-6'
+                                             ]">
+                                            <Check :class="isCheckActive(col.colIdx) ? 'w-4 h-4 md:w-5 md:h-5 text-green-600' : 'w-4 h-4 md:w-6 md:h-6 text-green-600/70'" stroke-width="4" />
                                         </div>
                                         {{ col.isTopVisible ? col.top : '' }}
                                     </div>
                                     
-                                    <div class="w-14 md:w-[4.5rem] h-16 md:h-20 flex items-center justify-center text-5xl md:text-6xl font-mono font-bold text-slate-700 border-b-[4px] md:border-b-[6px] border-slate-800">
+                                    <div class="w-14 md:w-[4.5rem] h-16 md:h-20 flex items-center justify-center text-5xl md:text-6xl font-mono font-bold text-slate-700 border-b-[4px] md:border-b-[6px] border-slate-800 relative">
+                                        <div v-if="col.isBotVisible && shouldShowBotCheck(col.colIdx)" 
+                                             :class="[
+                                                'absolute -top-1 -right-1 md:-top-2 md:-right-2 z-[60] transition-all duration-300',
+                                                isBotCheckActive() 
+                                                    ? 'bg-white rounded-full w-5 h-5 md:w-6 md:h-6 shadow-sm border border-green-200 animate-heartbeat flex items-center justify-center' 
+                                                    : 'w-3 h-3 md:w-4 md:h-4'
+                                             ]">
+                                            <Check :class="isBotCheckActive() ? 'w-3 h-3 md:w-4 md:h-4 text-green-600' : 'w-3 h-3 md:w-4 md:h-4 text-green-600/70'" stroke-width="4" />
+                                        </div>
                                         {{ col.isBotVisible ? (props.operation === 'mult' ? col.fullBot : col.bot) : '' }}
                                     </div>
 
@@ -619,8 +645,18 @@ onMounted(autoFocus);
 </template>
 
 <style scoped>
+/* ANIMACIÓN LATIDO */
+@keyframes heartbeat {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.3); filter: drop-shadow(0 0 2px rgba(34, 197, 94, 0.6)); }
+}
+.animate-heartbeat {
+    animation: heartbeat 1.5s infinite ease-in-out;
+}
+
 .animate-shake { animation: shake 0.4s; }
 @keyframes shake { 0%,100%{transform:translateX(0);} 25%{transform:translateX(-5px);} 75%{transform:translateX(5px);} }
+
 .animate-fade-in { animation: fadeIn 0.3s ease-out forwards; }
 @keyframes fadeIn { from { opacity: 0; transform: scale(0.98); } to { opacity: 1; transform: scale(1); } }
 
@@ -650,15 +686,5 @@ onMounted(autoFocus);
   0% { box-shadow: 0 0 5px rgba(250, 204, 21, 0.4); border-color: #eab308; }
   50% { box-shadow: 0 0 20px rgba(250, 204, 21, 0.7); border-color: #facc15; }
   100% { box-shadow: 0 0 5px rgba(250, 204, 21, 0.4); border-color: #eab308; }
-}
-
-/* NUEVA ANIMACIÓN: LATIDO DEL CHECK */
-@keyframes heartbeat {
-    0% { transform: translate(-50%, 0) scale(1); }
-    50% { transform: translate(-50%, 0) scale(1.3); }
-    100% { transform: translate(-50%, 0) scale(1); }
-}
-.animate-heartbeat {
-    animation: heartbeat 1.5s infinite ease-in-out;
 }
 </style>
